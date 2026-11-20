@@ -48,6 +48,20 @@ Requer Docker com o plugin Compose. O arquivo `deploy/compose.yaml` sobe o Postg
 servidor de gestão e uma instância, usando as imagens
 `ghcr.io/lluiseduardo-silva/pms-manager` e `ghcr.io/lluiseduardo-silva/pms-edge`.
 
+Um comando faz tudo numa máquina com Docker: baixa o `compose.yaml` da release mais
+recente para `/opt/pms`, cria o `.env` com segredos gerados (permissão 600) e sobe os
+serviços. Ao fim ele mostra o endereço da interface e onde ler a senha do administrador.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/lluiseduardo-silva/pms/main/install-docker.sh | sudo bash
+```
+
+As variáveis `PMS_VERSION`, `PMS_DIR`, `PMS_ADMIN_BIND` e `PMS_ADMIN_EMAIL`, passadas antes
+de `bash`, escolhem a versão, a pasta, o endereço da interface e o e-mail do administrador.
+Rodar o comando de novo atualiza a instalação: o `.env` é mantido e só `PMS_TAG` muda.
+
+Para subir à mão, a partir de uma cópia do repositório:
+
 ```sh
 cd deploy
 cp .env.example .env
