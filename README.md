@@ -78,9 +78,27 @@ Depois de subir, abra `http://<PMS_ADMIN_BIND>:8080` e entre com o administrador
 
 ## Instalação sem Docker
 
-O pacote da release (`pms-<versão>-linux-x86_64.tar.gz`) traz os binários `pms-manager` e
-`pms-edge`, a interface compilada e o script `deploy/native/install.sh`. Extraia o pacote e
-rode o script como root:
+Numa máquina Linux x86_64 com systemd, um comando baixa a release mais recente, confere a
+soma SHA-256 e instala o servidor de gestão e a instância:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/lluiseduardo-silva/pms/main/install.sh | sudo bash
+```
+
+Para instalar só uma das partes, ou uma versão específica:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/lluiseduardo-silva/pms/main/install.sh | sudo bash -s -- --edge
+curl -fsSL https://raw.githubusercontent.com/lluiseduardo-silva/pms/main/install.sh | sudo PMS_VERSION=1.0.0 bash
+```
+
+O comando aceita os mesmos argumentos do script do pacote, descritos abaixo, e exige `curl`,
+`tar` e `sha256sum`.
+
+Para instalar à mão, baixe da página da release o pacote
+`pms-<versão>-linux-x86_64.tar.gz`, que traz os binários `pms-manager` e `pms-edge`, a
+interface compilada e o script `deploy/native/install.sh`. Extraia o pacote e rode o script
+como root:
 
 ```sh
 sudo ./deploy/native/install.sh              # manager e instância
