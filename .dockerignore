@@ -1,0 +1,8 @@
+# Fora do contexto de build das imagens de docker/*.Dockerfile.
+target/
+pingora/
+.git/
+.idea/
+.claude/
+web/node_modules/
+web/dist/

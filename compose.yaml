@@ -1,0 +1,155 @@
+# Pilha local de desenvolvimento e do teste ponta a ponta (e2e/smoke.mjs): gestão, duas
+# instâncias, dois destinos de exemplo e uma Cloudflare falsa.
+#
+# Todos os segredos deste arquivo (senha do banco, chave mestra, senha do admin e tokens
+# das instâncias) são valores fixos de desenvolvimento. Nenhum serve para produção.
+
+name: pms
+
+x-edge: &edge
+  # CARGO_BUILD_JOBS, lida do ambiente de quem roda o compose, limita as tarefas paralelas
+  # da compilação das imagens; ausente, o cargo usa todos os núcleos.
+  build:
+    context: .
+    dockerfile: docker/edge.Dockerfile
+    args:
+      BUILD_JOBS: ${CARGO_BUILD_JOBS:-}
+  depends_on:
+    manager:
+      condition: service_healthy
+  # Cobre a carência de desligamento da instância (PMS_EDGE_SHUTDOWN_GRACE_SECS) mais até
+  # 5 s para encerrar os serviços; o padrão do Docker, 10 s, é curto para carências maiores.
+  stop_grace_period: 30s
+  # Consulta /healthz na porta de admin: 200 quando a instância aplicou o snapshot da
+  # gestão. Não prova que as portas 80 e 443 abriram.
+  healthcheck:
+    test:
+      - CMD
+      - timeout
+      - "3"
+      - bash
+      - -c
+      - >-
+        exec 3<>/dev/tcp/127.0.0.1/9900
+        && printf 'GET /healthz HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3
+        && head -n 1 <&3 | grep -q ' 200 '
+    interval: 2s
+    timeout: 5s
+    retries: 30
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: pms
+      POSTGRES_PASSWORD: pms-dev-nao-usar
+      POSTGRES_DB: pms
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "pms", "-d", "pms"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  # API mínima da Cloudflare em memória, usada pela gestão para DNS e túneis.
+  cloudflare-fake:
+    image: node:22-alpine
+    command: ["node", "/app/fake-cloudflare.mjs"]
+    volumes:
+      - ./e2e/fake-cloudflare.mjs:/app/fake-cloudflare.mjs:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8787/healthz"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  manager:
+    build:
+      context: .
+      dockerfile: docker/manager.Dockerfile
+      args:
+        BUILD_JOBS: ${CARGO_BUILD_JOBS:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      cloudflare-fake:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://pms:pms-dev-nao-usar@postgres:5432/pms
+      # 32 bytes em base64.
+      PMS_MASTER_KEY: cG1zLWRldi1tYXN0ZXIta2V5LW5hby11c2FyLTAwMDA=
+      PMS_COOKIE_SECURE: "false"
+      # A API da Cloudflare é a do serviço cloudflare-fake (e2e/fake-cloudflare.mjs).
+      PMS_CLOUDFLARE_API_URL: http://cloudflare-fake:8787
+      # Carência curta para o passo de túnel do e2e/smoke.mjs.
+      PMS_TUNNEL_SWITCH_GRACE_SECS: "2"
+      PMS_BOOTSTRAP_ADMIN_EMAIL: admin@pms.test
+      PMS_BOOTSTRAP_ADMIN_PASSWORD: pms-dev-admin-nao-usar
+      PMS_BOOTSTRAP_EDGES: >-
+        edge-1=dev-edge-1-token-nao-usar-em-producao,
+        edge-2=dev-edge-2-token-nao-usar-em-producao
+    ports:
+      - "8080:8080"
+    stop_grace_period: 2m
+    # /readyz responde 200 quando a porta abriu e o banco responde.
+    healthcheck:
+      test:
+        - CMD
+        - timeout
+        - "3"
+        - bash
+        - -c
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/8080
+          && printf 'GET /readyz HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3
+          && head -n 1 <&3 | grep -q ' 200 '
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  edge-1:
+    <<: *edge
+    environment:
+      PMS_MANAGER_URL: http://manager:8080
+      PMS_EDGE_TOKEN: dev-edge-1-token-nao-usar-em-producao
+      PMS_EDGE_TRAFFIC_WINDOW_SECS: "5"
+      PMS_EDGE_SHUTDOWN_GRACE_SECS: "2"
+      RUST_LOG: info
+    volumes:
+      - edge-1-state:/var/lib/pms-edge
+    # 9000 é a porta do stream criado pelo e2e/smoke.mjs.
+    ports:
+      - "8081:80"
+      - "8441:443"
+      - "9101:9000"
+
+  edge-2:
+    <<: *edge
+    environment:
+      PMS_MANAGER_URL: http://manager:8080
+      PMS_EDGE_TOKEN: dev-edge-2-token-nao-usar-em-producao
+      PMS_EDGE_TRAFFIC_WINDOW_SECS: "5"
+      PMS_EDGE_SHUTDOWN_GRACE_SECS: "2"
+      RUST_LOG: info
+    volumes:
+      - edge-2-state:/var/lib/pms-edge
+    ports:
+      - "8082:80"
+      - "8442:443"
+      - "9102:9000"
+
+  # A imagem traefik/whoami só contém o binário (sem shell nem comando de verificação),
+  # então estes dois serviços não têm healthcheck.
+  app-a:
+    image: traefik/whoami
+    hostname: app-a
+
+  app-b:
+    image: traefik/whoami
+    hostname: app-b
+
+volumes:
+  postgres-data:
+  edge-1-state:
+  edge-2-state:

@@ -1,0 +1,31 @@
+[Unit]
+Description=PMS - servidor de gestão
+Documentation=https://github.com/lluiseduardo-silva/pms
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pms
+Group=pms
+EnvironmentFile=/etc/pms/manager.env
+Environment=PMS_WEB_DIR=/usr/local/share/pms/web
+ExecStart=/usr/local/bin/pms-manager
+Restart=on-failure
+RestartSec=5s
+# Uma emissão ACME em curso é limpa antes de o processo sair, e o long-poll das
+# instâncias segura a conexão por até 30 s.
+TimeoutStopSec=2min
+
+NoNewPrivileges=true
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+
+[Install]
+WantedBy=multi-user.target

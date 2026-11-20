@@ -1,0 +1,7 @@
+Pingora Management Server (pms)
+Copyright 2026 os autores do projeto
+
+Este produto é distribuído sob a Apache License 2.0 (ver LICENSE).
+
+Os artefatos distribuídos incluem o Pingora (Cloudflare, Apache-2.0).
+Na imagem da instância também está incluído o cloudflared (Cloudflare, Apache-2.0).

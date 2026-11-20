@@ -1,0 +1,16 @@
+[workspace]
+resolver = "3"
+members = ["crates/contract", "crates/edge", "crates/manager"]
+exclude = ["pingora"]
+
+[workspace.package]
+edition = "2024"
+version = "1.0.0"
+license = "Apache-2.0"
+repository = "https://github.com/lluiseduardo-silva/pms"
+publish = false
+
+[workspace.dependencies]
+pms-contract = { path = "crates/contract" }
+pingora = { git = "https://github.com/cloudflare/pingora", rev = "3f87e92c982ee27c714506e16ae362776faea4aa", default-features = false, features = ["lb", "proxy", "boringssl"] }
+pingora-prometheus = { git = "https://github.com/cloudflare/pingora", rev = "3f87e92c982ee27c714506e16ae362776faea4aa" }

@@ -1,0 +1,15 @@
+services:
+  dev:
+    build:
+      context: ..
+      dockerfile: docker/dev.Dockerfile
+    working_dir: /work
+    volumes:
+      - ..:/work
+      - pms-cargo-registry:/usr/local/cargo/registry
+      - pms-cargo-git:/usr/local/cargo/git
+      - pms-target:/target
+volumes:
+  pms-cargo-registry:
+  pms-cargo-git:
+  pms-target:

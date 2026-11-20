@@ -1,0 +1,7 @@
+/target
+/pingora/
+node_modules/
+/web/dist/
+.env
+/dist/
+/THIRD-PARTY-LICENSES

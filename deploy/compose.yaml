@@ -1,0 +1,106 @@
+# Implantação em uma máquina só: banco, servidor de gestão e uma instância Pingora.
+#
+# As imagens pms-manager e pms-edge vêm do registro ghcr.io/lluiseduardo-silva; PMS_TAG
+# é a versão (por exemplo 1.0.0). Todos os segredos vêm do arquivo .env ao lado deste; o
+# modelo é .env.example.
+
+name: pms
+
+services:
+  postgres:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: pms
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+      POSTGRES_DB: pms
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "pms", "-d", "pms"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  manager:
+    image: ghcr.io/lluiseduardo-silva/pms-manager:${PMS_TAG:?defina PMS_TAG no .env}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      # POSTGRES_PASSWORD entra na URL sem escape: usar só letras e dígitos.
+      DATABASE_URL: postgres://pms:${POSTGRES_PASSWORD}@postgres:5432/pms
+      PMS_MASTER_KEY: ${PMS_MASTER_KEY:?defina PMS_MASTER_KEY no .env}
+      # A interface é servida em HTTP puro; com "true" o navegador não devolve o cookie
+      # de sessão e o login não se mantém.
+      PMS_COOKIE_SECURE: "false"
+      PMS_BOOTSTRAP_ADMIN_EMAIL: ${PMS_BOOTSTRAP_ADMIN_EMAIL:?defina PMS_BOOTSTRAP_ADMIN_EMAIL no .env}
+      PMS_BOOTSTRAP_ADMIN_PASSWORD: ${PMS_BOOTSTRAP_ADMIN_PASSWORD:?defina PMS_BOOTSTRAP_ADMIN_PASSWORD no .env}
+      PMS_BOOTSTRAP_EDGES: edge-1=${PMS_EDGE_TOKEN:?defina PMS_EDGE_TOKEN no .env}
+      # Vazio usa o diretório de produção do Let's Encrypt.
+      PMS_ACME_DIRECTORY_URL: ${PMS_ACME_DIRECTORY_URL:-}
+    # A interface e a API não têm TLS: a porta é publicada só no endereço interno de
+    # PMS_ADMIN_BIND, nunca em 0.0.0.0 nem em IPv6.
+    ports:
+      - "${PMS_ADMIN_BIND:?defina PMS_ADMIN_BIND no .env}:8080:8080"
+    # Uma emissão ACME em curso é limpa antes de o processo sair, e o long-poll das
+    # instâncias segura a conexão por até 30 s.
+    stop_grace_period: 2m
+    # /readyz responde 200 quando a porta abriu e o banco responde.
+    healthcheck:
+      test:
+        - CMD
+        - timeout
+        - "3"
+        - bash
+        - -c
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/8080
+          && printf 'GET /readyz HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3
+          && head -n 1 <&3 | grep -q ' 200 '
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  edge:
+    image: ghcr.io/lluiseduardo-silva/pms-edge:${PMS_TAG}
+    restart: unless-stopped
+    # Sem depends_on: recriar o manager não recria a instância, que tenta a gestão de novo
+    # sozinha e atende com o snapshot em disco.
+    # Rede da própria máquina: a instância vê o endereço real do cliente (as listas de
+    # acesso por IP dependem dele) e abre direto as portas 80, 443 e as dos streams
+    # criados pela interface, sem publicar cada uma aqui.
+    network_mode: host
+    # O Docker espera este tempo pelo encerramento antes de matar o contêiner. Precisa
+    # superar PMS_EDGE_SHUTDOWN_GRACE_SECS (padrão 10) mais 5 s.
+    stop_grace_period: 30s
+    environment:
+      PMS_MANAGER_URL: http://${PMS_ADMIN_BIND}:8080
+      PMS_EDGE_TOKEN: ${PMS_EDGE_TOKEN}
+      # Segundos entre o SIGTERM e o encerramento, de 0 a 300 (padrão 10). Acima de 20,
+      # aumente também stop_grace_period.
+      # PMS_EDGE_SHUTDOWN_GRACE_SECS: "10"
+      RUST_LOG: info
+    volumes:
+      - edge-state:/var/lib/pms-edge
+    # Consulta /healthz na porta de admin (127.0.0.1:9900): 200 quando a instância
+    # aplicou o snapshot da gestão. Não prova que as portas 80 e 443 abriram.
+    healthcheck:
+      test:
+        - CMD
+        - timeout
+        - "3"
+        - bash
+        - -c
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9900
+          && printf 'GET /healthz HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3
+          && head -n 1 <&3 | grep -q ' 200 '
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  postgres-data:
+  edge-state:

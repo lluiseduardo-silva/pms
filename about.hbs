@@ -1,0 +1,20 @@
+Dependências Rust (Cargo.lock) incluídas nos binários pms-manager e pms-edge
+================================================================================
+
+{{#each overview}}
+Licença {{name}} ({{id}}), usada por {{count}} pacote(s):
+{{#each applies_to}}  - {{name}} {{version}}
+{{/each}}
+{{/each}}
+
+{{#each licenses}}
+--------------------------------------------------------------------------------
+{{name}} ({{id}})
+--------------------------------------------------------------------------------
+Pacotes:
+{{#each used_by}}  - {{crate.name}} {{crate.version}}{{#if crate.repository}} ({{crate.repository}}){{/if}}
+{{/each}}
+
+{{{text}}}
+
+{{/each}}

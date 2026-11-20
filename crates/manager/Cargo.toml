@@ -1,0 +1,45 @@
+[package]
+name = "pms-manager"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+anyhow = "1.0.104"
+arc-swap = "1.9.5"
+argon2 = "0.6.0"
+async-trait = "0.1.92"
+aws-config = "1.13.3"
+aws-sdk-route53 = "1.136.0"
+axum = "0.8.9"
+base64 = "0.23.1"
+chacha20poly1305 = "0.11.0"
+chrono = { version = "0.4.45", features = ["serde"] }
+futures = "0.3.34"
+instant-acme = { version = "0.8.5", default-features = false, features = ["ring", "hyper-rustls", "rcgen"] }
+ipnet = "2.12.2"
+pms-contract.workspace = true
+rand = "0.10.4"
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "query", "rustls"] }
+rustls = { version = "0.23.46", default-features = false, features = ["ring", "std"] }
+rustls-pemfile = "2.2.0"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sha2 = "0.11.1"
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-webpki", "postgres", "uuid", "chrono", "json", "migrate", "macros"] }
+thiserror = "2.0.21"
+tokio = { version = "1.54.1", features = ["full"] }
+tower = "0.5.3"
+tower-http = { version = "0.7.1", features = ["fs", "trace", "limit"] }
+tracing = "0.1.44"
+tracing-subscriber = "0.3.23"
+uuid = { version = "1.29.3", features = ["v4", "serde"] }
+x509-parser = "0.18.1"
+
+[dev-dependencies]
+rcgen = "0.14.10"
+tempfile = "3.27.0"
+testcontainers = "=0.28.0"
+wiremock = "0.6.5"
