@@ -248,6 +248,40 @@ fn joined_header(req: &RequestHeader, name: &str) -> Option<String> {
         .map(|values| values.join(","))
 }
 
+/// Une os cabeçalhos `Cookie` de uma requisição num só.
+///
+/// Modifica `req` quando há dois ou mais cabeçalhos `Cookie`: eles passam a ser um único,
+/// com os valores não vazios na ordem recebida e separados por `"; "`; se todos forem
+/// vazios, o cabeçalho é removido. Com nenhum ou um só, `req` não muda.
+///
+/// Um cliente HTTP/2 ou HTTP/3 pode enviar cada cookie num campo próprio; um destino
+/// HTTP/1.1 espera todos num único cabeçalho.
+///
+/// # Errors
+/// Erro do Pingora quando o valor unido não pode ser gravado como cabeçalho.
+fn merge_cookie_headers(req: &mut RequestHeader) -> pingora::Result<()> {
+    let values: Vec<&[u8]> = req
+        .headers
+        .get_all(http::header::COOKIE)
+        .iter()
+        .map(|value| value.as_bytes())
+        .collect();
+    if values.len() < 2 {
+        return Ok(());
+    }
+    let merged = values
+        .into_iter()
+        .filter(|value| !value.is_empty())
+        .collect::<Vec<_>>()
+        .join(&b"; "[..]);
+    if merged.is_empty() {
+        req.remove_header("Cookie");
+    } else {
+        req.insert_header("Cookie", merged)?;
+    }
+    Ok(())
+}
+
 /// Envia ao cliente uma resposta gerada pela própria instância.
 ///
 /// Escreve na conexão do cliente. Se a escrita falhar no meio, parte da resposta pode
@@ -495,6 +529,7 @@ impl ProxyHttp for EdgeProxy {
     /// Grava `X-Forwarded-Proto` e `X-Forwarded-Host` (substituindo o que o cliente
     /// tenha enviado) e define `Host`: o original quando a ação da regra escolhida
     /// preserva o `Host`; senão o SNI do pool ou, sem TLS, o destino como configurado.
+    /// Dois ou mais cabeçalhos `Cookie` viram um só, com os valores unidos por `"; "`.
     ///
     /// # Errors
     /// Erro do Pingora quando um valor não pode ser gravado como cabeçalho.
@@ -504,6 +539,7 @@ impl ProxyHttp for EdgeProxy {
         upstream_request: &mut RequestHeader,
         ctx: &mut Ctx,
     ) -> pingora::Result<()> {
+        merge_cookie_headers(upstream_request)?;
         let distrust_headers = !ctx.peer_trusted
             && ctx
                 .compiled
@@ -896,6 +932,43 @@ mod tests {
         ];
         for (name, peer, direct, expected) in cases {
             assert_eq!(reaches_tunnel_host(*peer, direct), *expected, "{name}");
+        }
+    }
+
+    #[test]
+    fn merge_cookie_headers_une_os_cabecalhos_cookie() {
+        let cases: &[(&str, &[&str], &[&str])] = &[
+            ("sem cookie", &[], &[]),
+            ("um só fica como veio", &["a=1; b=2"], &["a=1; b=2"]),
+            ("dois viram um", &["a=1", "b=2"], &["a=1; b=2"]),
+            (
+                "três mantêm a ordem",
+                &["a=1", "b=2; c=3", "d=4"],
+                &["a=1; b=2; c=3; d=4"],
+            ),
+            (
+                "vazio no meio é descartado",
+                &["a=1", "", "b=2"],
+                &["a=1; b=2"],
+            ),
+            ("todos vazios removem o cabeçalho", &["", ""], &[]),
+            ("um vazio sozinho fica como veio", &[""], &[""]),
+        ];
+        for (name, received, expected) in cases {
+            let mut req = RequestHeader::build("GET", b"/", None).unwrap();
+            req.insert_header("Accept", "*/*").unwrap();
+            for value in *received {
+                req.append_header("Cookie", *value).unwrap();
+            }
+            merge_cookie_headers(&mut req).unwrap();
+            let seen: Vec<&str> = req
+                .headers
+                .get_all(http::header::COOKIE)
+                .iter()
+                .map(|value| value.to_str().unwrap())
+                .collect();
+            assert_eq!(seen, *expected, "{name}");
+            assert_eq!(req.headers["accept"], "*/*", "{name}");
         }
     }
 

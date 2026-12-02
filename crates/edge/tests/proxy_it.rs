@@ -590,6 +590,44 @@ async fn cabecalhos_encaminhados_ao_destino() {
 }
 
 #[tokio::test]
+async fn cookies_em_cabecalhos_separados_chegam_num_so() {
+    let a = common::upstream("destino-a").await;
+    let mut snap = snapshot(1);
+    snap.pools = vec![pool(uid(1), vec![target(a.addr)])];
+    snap.http_hosts = vec![proxy_host(uid(11), &["a.test"], uid(1))];
+    let stack = Stack::start(snap).await;
+
+    // Um cliente HTTP/2 manda cada cookie num campo próprio; aqui, dois cabeçalhos.
+    let response = stack
+        .request("a.test", "/")
+        .header("Cookie", "csrf=abc")
+        .header("Cookie", "sessao=xyz; tema=escuro")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status().as_u16(), 200);
+    let seen = a.last_headers();
+    let cookies: Vec<&str> = seen
+        .get_all("cookie")
+        .iter()
+        .map(|value| value.to_str().unwrap())
+        .collect();
+    assert_eq!(cookies, ["csrf=abc; sessao=xyz; tema=escuro"]);
+
+    let response = stack
+        .request("a.test", "/")
+        .header("Cookie", "sessao=xyz")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status().as_u16(), 200);
+    assert_eq!(a.last_headers()["cookie"], "sessao=xyz");
+
+    assert_eq!(stack.get("a.test", "/").await.status().as_u16(), 200);
+    assert!(a.last_headers().get("cookie").is_none());
+}
+
+#[tokio::test]
 async fn proxy_confiavel_define_o_cliente() {
     let a = common::upstream("destino-a").await;
     let mut snap = snapshot(1);
